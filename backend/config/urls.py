@@ -5,6 +5,7 @@ from django.urls import include, path
 
 urlpatterns = [
     path("django-admin/", admin.site.urls),
+    path("api/", include("config.api_urls")),
 ]
 
 if settings.DEBUG:
