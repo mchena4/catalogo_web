@@ -1,0 +1,191 @@
+from decimal import Decimal
+
+from django.core.validators import MinValueValidator
+from django.db import models
+from django.db.models import Q
+
+from .utils import generate_unique_slug
+
+
+class Categoria(models.Model):
+    nombre = models.CharField("nombre", max_length=120)
+    slug = models.SlugField("slug", max_length=140, unique=True, blank=True)
+    descripcion = models.TextField("descripción", blank=True)
+    padre = models.ForeignKey(
+        "self",
+        verbose_name="categoría padre",
+        related_name="subcategorias",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+    )
+    activa = models.BooleanField("activa", default=True)
+    orden = models.PositiveIntegerField("orden", default=0)
+    creada_en = models.DateTimeField("creada en", auto_now_add=True)
+    actualizada_en = models.DateTimeField("actualizada en", auto_now=True)
+
+    class Meta:
+        verbose_name = "categoría"
+        verbose_name_plural = "categorías"
+        ordering = ["orden", "nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = generate_unique_slug(self, self.nombre)
+        super().save(*args, **kwargs)
+
+
+class Talle(models.Model):
+    nombre = models.CharField("nombre", max_length=20, unique=True)
+    orden = models.PositiveIntegerField("orden", default=0)
+    activo = models.BooleanField("activo", default=True)
+
+    class Meta:
+        verbose_name = "talle"
+        verbose_name_plural = "talles"
+        ordering = ["orden", "nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Color(models.Model):
+    nombre = models.CharField("nombre", max_length=50, unique=True)
+    orden = models.PositiveIntegerField("orden", default=0)
+    activo = models.BooleanField("activo", default=True)
+
+    class Meta:
+        verbose_name = "color"
+        verbose_name_plural = "colores"
+        ordering = ["orden", "nombre"]
+
+    def __str__(self):
+        return self.nombre
+
+
+class Ropa(models.Model):
+    nombre = models.CharField("nombre", max_length=200)
+    slug = models.SlugField("slug", max_length=200, unique=True, blank=True)
+    descripcion = models.TextField("descripción", blank=True)
+    precio = models.DecimalField(
+        "precio",
+        max_digits=10,
+        decimal_places=2,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    precio_promocional = models.DecimalField(
+        "precio promocional",
+        max_digits=10,
+        decimal_places=2,
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(Decimal("0.00"))],
+    )
+    categoria = models.ForeignKey(
+        Categoria,
+        verbose_name="categoría",
+        related_name="prendas",
+        on_delete=models.PROTECT,
+    )
+    talles = models.ManyToManyField(
+        Talle,
+        verbose_name="talles",
+        related_name="prendas",
+        blank=True,
+    )
+    colores = models.ManyToManyField(
+        Color,
+        verbose_name="colores",
+        related_name="prendas",
+        blank=True,
+    )
+    disponible = models.BooleanField(
+        "disponible",
+        default=True,
+        help_text="Indica si la prenda está disponible para la venta.",
+    )
+    destacado = models.BooleanField("destacado", default=False)
+    orden = models.PositiveIntegerField("orden", default=0)
+    creada_en = models.DateTimeField("creada en", auto_now_add=True)
+    actualizada_en = models.DateTimeField("actualizada en", auto_now=True)
+
+    class Meta:
+        verbose_name = "prenda"
+        verbose_name_plural = "prendas"
+        ordering = ["-destacado", "orden", "nombre"]
+        indexes = [
+            models.Index(fields=["disponible", "categoria"]),
+            models.Index(fields=["-destacado"]),
+        ]
+
+    def __str__(self):
+        return self.nombre
+
+    def save(self, *args, **kwargs):
+        if not self.slug:
+            self.slug = generate_unique_slug(self, self.nombre)
+        super().save(*args, **kwargs)
+
+    @property
+    def en_promocion(self):
+        return (
+            self.precio_promocional is not None
+            and self.precio_promocional < self.precio
+        )
+
+    @property
+    def precio_efectivo(self):
+        return self.precio_promocional if self.en_promocion else self.precio
+
+    @property
+    def imagen_principal(self):
+        imagenes = list(self.imagenes.all())
+        if not imagenes:
+            return None
+        for imagen in imagenes:
+            if imagen.es_principal:
+                return imagen
+        return imagenes[0]
+
+
+def ruta_imagen_producto(instance, filename):
+    return f"productos/{instance.ropa_id}/{filename}"
+
+
+class RopaImagen(models.Model):
+    ropa = models.ForeignKey(
+        Ropa,
+        verbose_name="prenda",
+        related_name="imagenes",
+        on_delete=models.CASCADE,
+    )
+    imagen = models.ImageField("imagen", upload_to=ruta_imagen_producto)
+    alt = models.CharField("texto alternativo", max_length=200, blank=True)
+    orden = models.PositiveIntegerField("orden", default=0)
+    es_principal = models.BooleanField("es principal", default=False)
+    creada_en = models.DateTimeField("creada en", auto_now_add=True)
+
+    class Meta:
+        verbose_name = "imagen de prenda"
+        verbose_name_plural = "imágenes de prendas"
+        ordering = ["-es_principal", "orden", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ropa"],
+                condition=Q(es_principal=True),
+                name="una_imagen_principal_por_ropa",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.ropa} — imagen {self.pk or 'nueva'}"
+
+    def save(self, *args, **kwargs):
+        if self.es_principal and self.ropa_id:
+            RopaImagen.objects.filter(
+                ropa_id=self.ropa_id, es_principal=True
+            ).exclude(pk=self.pk).update(es_principal=False)
+        super().save(*args, **kwargs)
