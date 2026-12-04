@@ -22,8 +22,8 @@ class TalleAdmin(admin.ModelAdmin):
 
 @admin.register(Color)
 class ColorAdmin(admin.ModelAdmin):
-    list_display = ("nombre", "codigo_hex", "orden", "activo")
-    list_editable = ("codigo_hex", "orden", "activo")
+    list_display = ("nombre", "orden", "activo")
+    list_editable = ("orden", "activo")
     search_fields = ("nombre",)
 
 
