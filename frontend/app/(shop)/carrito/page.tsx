@@ -16,6 +16,7 @@ import { useMounted } from "@/hooks/use-mounted";
 import { mediaUrl } from "@/lib/api";
 import { cartCount, cartTotal, useCartStore } from "@/lib/cart-store";
 import { formatPrecio } from "@/lib/format";
+import { urlPedido } from "@/lib/pedido";
 import { useConfiguracion } from "@/lib/queries";
 import { cn } from "@/lib/utils";
 
@@ -212,7 +213,7 @@ export default function CarritoPage() {
 
           {/* Boton de finalizar pedido */}
           <Link
-            href="/pedido"
+            href={urlPedido(items)}
             className={cn(buttonVariants({ size: "lg" }), "mt-5 w-full")}
           >
             Finalizar pedido
