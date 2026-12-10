@@ -13,7 +13,7 @@ import { mediaUrl } from "@/lib/api";
 // Hooks y tipos
 import { useCartStore } from "@/lib/cart-store";
 import { useConfiguracion } from "@/lib/queries";
-import type { Producto } from "@/lib/types";
+import type { Color, Producto, Talle } from "@/lib/types";
 
 // Componente principal para mostrar los detalles de un producto
 export function ProductDetail({ producto }: { producto: Producto }) {
@@ -24,18 +24,29 @@ export function ProductDetail({ producto }: { producto: Producto }) {
 
   // Estados locales para manejar la selección de variantes y cantidad
   const [imagenActiva, setImagenActiva] = useState(0);
-  const [talle, setTalle] = useState<string | null>(null);
-  const [color, setColor] = useState<string | null>(null);
+  const [colorId, setColorId] = useState<number | null>(null);
+  const [talleId, setTalleId] = useState<number | null>(null);
   const [cantidad, setCantidad] = useState(1);
   const [agregado, setAgregado] = useState(false);
   const [errorSeleccion, setErrorSeleccion] = useState("");
 
+  // Variantes, talles y colores de un producto
+  const variantes = producto.variantes ?? [];
+  const grupoSeleccionado =
+    variantes.find((grupo) => grupo.color.id === colorId) ?? variantes[0];
+  const tallesDisponibles = grupoSeleccionado?.talles ?? [];
+  const talleSeleccionado =
+    tallesDisponibles.find((talle) => talle.id === talleId) ?? null;
+  const colorSeleccionado = grupoSeleccionado?.color ?? null;
+
   // Inicializar seleccion de talle y colores cuando el producto cambia
   useEffect(() => {
-    setTalle(producto.talles[0]?.nombre ?? null);
-    setColor(producto.colores[0]?.nombre ?? null);
+    const primerGrupo = producto.variantes?.[0];
+    setColorId(primerGrupo?.color.id ?? null);
+    setTalleId(primerGrupo?.talles[0]?.id ?? null);
     setImagenActiva(0);
     setCantidad(1);
+    setErrorSeleccion("");
   }, [producto]);
 
   // Determinar las imágenes del producto, usando la imagen principal si no hay otras
@@ -47,24 +58,28 @@ export function ProductDetail({ producto }: { producto: Producto }) {
   const imagenActual = imagenes[imagenActiva];
 
   // Funciones para manejar la selección de variantes y agregar al carrito
-  function seleccionarTalle(valor: string) {
-    setTalle(valor);
+  function seleccionarTalle(valor: Talle) {
+    setTalleId(valor.id);
     setErrorSeleccion("");
   }
 
-  function seleccionarColor(valor: string) {
-    setColor(valor);
+  function seleccionarColor(valor: Color) {
+    setColorId(valor.id);
+    setTalleId(
+      variantes.find((grupo) => grupo.color.id === valor.id)?.talles[0]?.id ??
+        null,
+    );
     setErrorSeleccion("");
   }
 
   function agregarAlCarrito() {
     // Comprobar seleccion de variantes
-    if (producto.talles.length > 0 && !talle) {
-      setErrorSeleccion("Elegí un talle para continuar.");
+    if (variantes.length > 0 && !colorSeleccionado) {
+      setErrorSeleccion("Elegí un color para continuar.");
       return;
     }
-    if (producto.colores.length > 0 && !color) {
-      setErrorSeleccion("Elegí un color para continuar.");
+    if (tallesDisponibles.length > 0 && !talleSeleccionado) {
+      setErrorSeleccion("Elegí un talle para continuar.");
       return;
     }
     setErrorSeleccion("");
@@ -78,14 +93,21 @@ export function ProductDetail({ producto }: { producto: Producto }) {
         imagen: mediaUrl(
           imagenActual?.imagen ?? producto.imagen_principal?.imagen ?? null,
         ),
-        talle,
-        color,
+        talle: talleSeleccionado?.nombre ?? null,
+        color: colorSeleccionado?.nombre ?? null,
       },
       cantidad,
     );
     setAgregado(true);
     setTimeout(() => setAgregado(false), 3500);
   }
+
+  // Comprobar que un producto tiene una variante seleccionada y esta disponible
+  const disponibleParaCompra =
+    producto.disponible &&
+    (variantes.length === 0 ||
+      (colorSeleccionado !== null &&
+        (tallesDisponibles.length === 0 || talleSeleccionado !== null)));
 
   return (
     <div className="mx-auto w-full max-w-6xl px-4 py-8 sm:px-6">
@@ -114,17 +136,16 @@ export function ProductDetail({ producto }: { producto: Producto }) {
 
           {/* Variantes del producto */}
           <ProductVariants
-            talles={producto.talles}
-            colores={producto.colores}
-            talle={talle}
-            color={color}
+            variantes={variantes}
+            colorId={colorSeleccionado?.id ?? null}
+            talleId={talleSeleccionado?.id ?? null}
             onTalleChange={seleccionarTalle}
             onColorChange={seleccionarColor}
           />
 
           {/* Compra del producto */}
           <ProductPurchase
-            disponible={producto.disponible}
+            disponible={disponibleParaCompra}
             cantidad={cantidad}
             errorSeleccion={errorSeleccion}
             agregado={agregado}
