@@ -2,7 +2,7 @@ from decimal import Decimal
 
 from rest_framework.test import APITestCase
 
-from .models import Categoria, Color, Ropa, Talle
+from .models import Categoria, Color, Ropa, Talle, VarianteProducto
 
 
 class CatalogoPublicoAPITests(APITestCase):
@@ -21,8 +21,11 @@ class CatalogoPublicoAPITests(APITestCase):
             precio_promocional=Decimal("12000.00"),
             categoria=self.categoria,
         )
-        self.producto.talles.add(self.talle)
-        self.producto.colores.add(self.color)
+        VarianteProducto.objects.create(
+            ropa=self.producto,
+            color=self.color,
+            talle=self.talle,
+        )
         self.agotado = Ropa.objects.create(
             nombre="Campera Agotada",
             precio=Decimal("30000.00"),
@@ -84,6 +87,62 @@ class CatalogoPublicoAPITests(APITestCase):
         self.assertEqual(response.data["nombre"], "Remera Básica")
         self.assertEqual(response.data["categoria"]["slug"], "remeras")
         self.assertIn("imagenes", response.data)
+        self.assertEqual(len(response.data["variantes"]), 1)
+        self.assertEqual(
+            response.data["variantes"][0]["color"]["nombre"], "Negro"
+        )
+        self.assertEqual(
+            response.data["variantes"][0]["talles"][0]["nombre"], "M"
+        )
+
+    # Ocultar variantes no disponibles de un producto
+    def test_detalle_oculta_variantes_no_disponibles(self):
+        talle_s = Talle.objects.create(nombre="S")
+        VarianteProducto.objects.create(
+            ropa=self.producto,
+            color=self.color,
+            talle=talle_s,
+            disponible=False,
+        )
+
+        response = self.client.get("/api/productos/remera-basica/")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(
+            [talle["nombre"] for talle in response.data["talles"]],
+            ["M"],
+        )
+        self.assertEqual(
+            [talle["nombre"] for talle in response.data["variantes"][0]["talles"]],
+            ["M"],
+        )
+
+    # Crear variante duplicada en un mismo producto
+    def test_filtro_color_y_talle_sobre_la_misma_variante(self):
+        color_blanco = Color.objects.create(nombre="Blanco")
+        talle_s = Talle.objects.create(nombre="S")
+        producto_cruzado = Ropa.objects.create(
+            nombre="Remera Cruzada",
+            precio=Decimal("15000.00"),
+            categoria=self.categoria,
+        )
+        VarianteProducto.objects.create(
+            ropa=producto_cruzado,
+            color=color_blanco,
+            talle=self.talle,
+        )
+        VarianteProducto.objects.create(
+            ropa=producto_cruzado,
+            color=self.color,
+            talle=talle_s,
+        )
+
+        response = self.client.get(
+            f"/api/productos/?color={self.color.pk}&talle={talle_s.pk}"
+        )
+        self.assertEqual(response.data["count"], 1)
+        self.assertEqual(
+            response.data["results"][0]["slug"], producto_cruzado.slug
+        )
 
     # Test de manejo de productos inexistentes
     def test_detalle_inexistente(self):

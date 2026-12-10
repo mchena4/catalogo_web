@@ -9,7 +9,14 @@ from rest_framework.test import APITestCase
 
 from apps.accounts.models import Usuario
 
-from .models import Categoria, Color, Ropa, RopaImagen, Talle
+from .models import (
+    Categoria,
+    Color,
+    Ropa,
+    RopaImagen,
+    Talle,
+    VarianteProducto,
+)
 
 # Imagen PNG de 1x1 píxel en base64 para pruebas
 PNG_1X1 = base64.b64decode(
@@ -54,6 +61,11 @@ class AdminCatalogoAPITests(APITestCase):
             nombre="Remera Básica",
             precio=Decimal("15000.00"),
             categoria=self.categoria,
+        )
+        VarianteProducto.objects.create(
+            ropa=self.producto,
+            color=self.color,
+            talle=self.talle,
         )
         self.client.force_authenticate(user=self.admin)
 
@@ -134,8 +146,17 @@ class AdminCatalogoAPITests(APITestCase):
                 "precio": "25000.00",
                 "precio_promocional": "20000.00",
                 "categoria": self.categoria.pk,
-                "talles": [self.talle.pk],
-                "colores": [self.color.pk],
+                "variantes": [
+                    {
+                        "color": self.color.pk,
+                        "talles": [
+                            {
+                                "talle": self.talle.pk,
+                                "disponible": True,
+                            }
+                        ],
+                    }
+                ],
                 "disponible": True,
             },
             format="json",
@@ -143,8 +164,113 @@ class AdminCatalogoAPITests(APITestCase):
         self.assertEqual(response.status_code, 201)
         self.assertEqual(response.data["slug"], "buzo-oversize")
         self.assertTrue(response.data["en_promocion"])
-        self.assertEqual(len(response.data["talles"]), 1)
-        self.assertEqual(len(response.data["colores"]), 1)
+        self.assertFalse(response.data["incompleto"])
+        self.assertEqual(len(response.data["variantes"]), 1)
+        self.assertEqual(len(response.data["variantes"][0]["talles"]), 1)
+
+    # Crear producto sin variantes (talles y colores)
+    def test_producto_sin_variantes_falla(self):
+        response = self.client.post(
+            "/api/admin/productos/",
+            {
+                "nombre": "Producto sin variantes",
+                "precio": "10000.00",
+                "categoria": self.categoria.pk,
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("variantes", response.data)
+
+    # Crear producto sin talles
+    def test_color_sin_talles_falla(self):
+        response = self.client.post(
+            "/api/admin/productos/",
+            {
+                "nombre": "Producto sin talles",
+                "precio": "10000.00",
+                "categoria": self.categoria.pk,
+                "variantes": [
+                    {"color": self.color.pk, "talles": []},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("variantes", response.data)
+
+    # Crear producto sin talles disponibles en un color
+    def test_color_sin_talle_disponible_falla(self):
+        response = self.client.post(
+            "/api/admin/productos/",
+            {
+                "nombre": "Producto sin disponible",
+                "precio": "10000.00",
+                "categoria": self.categoria.pk,
+                "variantes": [
+                    {
+                        "color": self.color.pk,
+                        "talles": [
+                            {
+                                "talle": self.talle.pk,
+                                "disponible": False,
+                            }
+                        ],
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("variantes", response.data)
+
+    # Eliminar unico talle disponible
+    def test_actualizar_quita_ultimo_talle_disponible_falla(self):
+        response = self.client.patch(
+            f"/api/admin/productos/{self.producto.pk}/",
+            {
+                "variantes": [
+                    {
+                        "color": self.color.pk,
+                        "talles": [
+                            {
+                                "talle": self.talle.pk,
+                                "disponible": False,
+                            }
+                        ],
+                    }
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("variantes", response.data)
+
+    # Actualizar producto con campos faltantes
+    def test_actualizar_producto_incompleto_falla(self):
+        incompleto = Ropa.objects.create(
+            nombre="Producto legado",
+            precio=Decimal("10000.00"),
+            categoria=self.categoria,
+        )
+        response = self.client.patch(
+            f"/api/admin/productos/{incompleto.pk}/",
+            {"nombre": "Producto legado editado"},
+            format="json",
+        )
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("variantes", response.data)
+
+    # Eliminar color y talle presente en combinaciones
+    def test_no_elimina_color_ni_talle_con_variantes(self):
+        response = self.client.delete(
+            f"/api/admin/colores/{self.color.pk}/"
+        )
+        self.assertEqual(response.status_code, 400)
+        response = self.client.delete(
+            f"/api/admin/talles/{self.talle.pk}/"
+        )
+        self.assertEqual(response.status_code, 400)
 
     # Precio promocional menor a precio normal
     def test_precio_promocional_invalido(self):
@@ -155,6 +281,17 @@ class AdminCatalogoAPITests(APITestCase):
                 "precio": "10000.00",
                 "precio_promocional": "12000.00",
                 "categoria": self.categoria.pk,
+                "variantes": [
+                    {
+                        "color": self.color.pk,
+                        "talles": [
+                            {
+                                "talle": self.talle.pk,
+                                "disponible": True,
+                            }
+                        ],
+                    }
+                ],
             },
             format="json",
         )
