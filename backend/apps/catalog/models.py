@@ -32,6 +32,7 @@ class Categoria(models.Model):
     def __str__(self):
         return self.nombre
 
+    # Generar un slug usando el nombre
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = generate_unique_slug(self, self.nombre)
@@ -90,18 +91,6 @@ class Ropa(models.Model):
         related_name="prendas",
         on_delete=models.PROTECT,
     )
-    talles = models.ManyToManyField(
-        Talle,
-        verbose_name="talles",
-        related_name="prendas",
-        blank=True,
-    )
-    colores = models.ManyToManyField(
-        Color,
-        verbose_name="colores",
-        related_name="prendas",
-        blank=True,
-    )
     disponible = models.BooleanField(
         "disponible",
         default=True,
@@ -124,6 +113,7 @@ class Ropa(models.Model):
     def __str__(self):
         return self.nombre
 
+    # Generar slug usando el nombre
     def save(self, *args, **kwargs):
         if not self.slug:
             self.slug = generate_unique_slug(self, self.nombre)
@@ -149,6 +139,47 @@ class Ropa(models.Model):
             if imagen.es_principal:
                 return imagen
         return imagenes[0]
+
+
+# Combinacion de colores y talles
+class VarianteProducto(models.Model):
+    ropa = models.ForeignKey(
+        Ropa,
+        verbose_name="prenda",
+        related_name="variantes",
+        on_delete=models.CASCADE,
+    )
+    color = models.ForeignKey(
+        Color,
+        verbose_name="color",
+        related_name="variantes",
+        on_delete=models.PROTECT,
+    )
+    talle = models.ForeignKey(
+        Talle,
+        verbose_name="talle",
+        related_name="variantes",
+        on_delete=models.PROTECT,
+    )
+    disponible = models.BooleanField("disponible", default=True)
+
+    class Meta:
+        verbose_name = "variante de prenda"
+        verbose_name_plural = "variantes de prendas"
+        ordering = ["color__orden", "talle__orden", "id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["ropa", "color", "talle"],
+                name="variante_unica_por_ropa_color_talle",
+            )
+        ]
+        indexes = [
+            models.Index(fields=["ropa", "disponible"]),
+            models.Index(fields=["color", "talle"]),
+        ]
+
+    def __str__(self):
+        return f"{self.ropa} — {self.color} / {self.talle}"
 
 
 def ruta_imagen_producto(instance, filename):
@@ -183,6 +214,7 @@ class RopaImagen(models.Model):
     def __str__(self):
         return f"{self.ropa} — imagen {self.pk or 'nueva'}"
 
+    # Guardar imagen como principal
     def save(self, *args, **kwargs):
         if self.es_principal and self.ropa_id:
             RopaImagen.objects.filter(
