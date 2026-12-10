@@ -1,6 +1,7 @@
 "use client";
 
 import { AtSign, Mail, MessageCircle } from "lucide-react";
+import Link from "next/link";
 
 import { useConfiguracion } from "@/lib/queries";
 
@@ -61,9 +62,14 @@ export function Footer() {
         </div>
       </div>
       {/* Pie de página */}
-      <div className="border-t border-neutral-100 py-4 text-center text-xs text-neutral-400">
-        © {new Date().getFullYear()}{" "}
-        {configuracion?.nombre_tienda || "Catálogo de Ropa"}
+      <div className="flex flex-col items-center justify-center gap-2 border-t border-neutral-100 py-4 text-center text-xs text-neutral-400 sm:flex-row sm:gap-4">
+        <span>
+          © {new Date().getFullYear()}{" "}
+          {configuracion?.nombre_tienda || "Catálogo de Ropa"}
+        </span>
+        <Link href="/admin" className="hover:text-neutral-700">
+          Administración
+        </Link>
       </div>
     </footer>
   );
