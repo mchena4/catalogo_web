@@ -36,7 +36,11 @@ class RopaViewSet(viewsets.ReadOnlyModelViewSet):
     queryset = (
         Ropa.objects.filter(categoria__activa=True)
         .select_related("categoria")
-        .prefetch_related("talles", "colores", "imagenes")
+        .prefetch_related(
+            "variantes__color",
+            "variantes__talle",
+            "imagenes",
+        )
         .distinct()
     )
     # Configuración de filtros, paginación y búsqueda
