@@ -1,9 +1,17 @@
+from django.db import transaction
 from rest_framework import serializers
 
-from .models import Categoria, Color, Ropa, RopaImagen, Talle
+from .models import (
+    Categoria,
+    Color,
+    Ropa,
+    RopaImagen,
+    Talle,
+    VarianteProducto,
+)
 from .serializers import RopaImagenSerializer
 
-
+# Categorias
 class CategoriaAdminSerializer(serializers.ModelSerializer):
     class Meta:
         model = Categoria
@@ -20,6 +28,7 @@ class CategoriaAdminSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "slug", "creada_en", "actualizada_en")
 
+    # Validar jerarquia de sub categorias y categoria padre
     def validate_padre(self, padre):
         if padre is None or self.instance is None:
             return padre
@@ -36,31 +45,52 @@ class CategoriaAdminSerializer(serializers.ModelSerializer):
             ancestro = ancestro.padre
         return padre
 
-
+# Talle en panel de administracion
 class TalleAdminSerializer(serializers.ModelSerializer):
     class Meta:
         model = Talle
         fields = ("id", "nombre", "orden", "activo")
         read_only_fields = ("id",)
 
-
+# Color en panel de administracion
 class ColorAdminSerializer(serializers.ModelSerializer):
     class Meta:
         model = Color
         fields = ("id", "nombre", "orden", "activo")
         read_only_fields = ("id",)
 
+# Combinacion de talles en panel de administracion
+class VarianteTalleAdminSerializer(serializers.Serializer):
+    talle = serializers.PrimaryKeyRelatedField(queryset=Talle.objects.all())
+    disponible = serializers.BooleanField(default=True)
 
+# Combinacion de color en el panel de administracion
+class VarianteColorAdminSerializer(serializers.Serializer):
+    color = serializers.PrimaryKeyRelatedField(queryset=Color.objects.all())
+    talles = VarianteTalleAdminSerializer(many=True, allow_empty=False)
+
+    # Validar que no se repita un talle y que cada color tenga un talle seleccionado
+    def validate_talles(self, talles):
+        ids = [item["talle"].pk for item in talles]
+        if len(ids) != len(set(ids)):
+            raise serializers.ValidationError(
+                "No se puede repetir un talle dentro del mismo color."
+            )
+        if not any(item.get("disponible", True) for item in talles):
+            raise serializers.ValidationError(
+                "Cada color debe tener al menos un talle disponible."
+            )
+        return talles
+
+# Ropa en panel de administracion
 class RopaAdminSerializer(serializers.ModelSerializer):
     categoria = serializers.PrimaryKeyRelatedField(
         queryset=Categoria.objects.all()
     )
-    talles = serializers.PrimaryKeyRelatedField(
-        queryset=Talle.objects.all(), many=True, required=False
+    variantes = VarianteColorAdminSerializer(
+        many=True, write_only=True, required=False, allow_empty=False
     )
-    colores = serializers.PrimaryKeyRelatedField(
-        queryset=Color.objects.all(), many=True, required=False
-    )
+    incompleto = serializers.SerializerMethodField()
     imagenes = RopaImagenSerializer(many=True, read_only=True)
     imagen_principal = serializers.SerializerMethodField()
     en_promocion = serializers.BooleanField(read_only=True)
@@ -80,8 +110,8 @@ class RopaAdminSerializer(serializers.ModelSerializer):
             "precio_efectivo",
             "en_promocion",
             "categoria",
-            "talles",
-            "colores",
+            "variantes",
+            "incompleto",
             "disponible",
             "destacado",
             "orden",
@@ -97,11 +127,110 @@ class RopaAdminSerializer(serializers.ModelSerializer):
             "actualizada_en",
         )
 
+    # Imagen principal
     def get_imagen_principal(self, obj):
         imagen = obj.imagen_principal
         if imagen is None:
             return None
         return RopaImagenSerializer(imagen, context=self.context).data
+
+    # 
+    def get_incompleto(self, obj):
+        variantes = list(obj.variantes.all())
+        if not variantes:
+            return True
+        disponibles_por_color = {}
+        for variante in variantes:
+            disponibles_por_color.setdefault(variante.color_id, []).append(
+                variante.disponible
+            )
+        return any(
+            not any(disponibles)
+            for disponibles in disponibles_por_color.values()
+        )
+
+    # Validar que no se repite un color 
+    def validate_variantes(self, variantes):
+        colores = [grupo["color"].pk for grupo in variantes]
+        if len(colores) != len(set(colores)):
+            raise serializers.ValidationError(
+                "No se puede repetir un color en las variantes."
+            )
+        return variantes
+
+    # Validar que se agrego minimo un color y un talle  
+    def _validar_variantes_existentes(self, ropa):
+        variantes = list(ropa.variantes.all())
+        if not variantes:
+            return [
+                "Agregá al menos un color con un talle disponible."
+            ]
+
+        disponibles_por_color = {}
+        for variante in variantes:
+            disponibles_por_color.setdefault(variante.color_id, []).append(
+                variante.disponible
+            )
+        if any(
+            not any(disponibles)
+            for disponibles in disponibles_por_color.values()
+        ):
+            return ["Cada color debe tener al menos un talle disponible."]
+        return []
+
+    # Guardar combinacion de colores y talles
+    def _guardar_variantes(self, ropa, variantes):
+        nuevas = []
+        for grupo in variantes:
+            for item in grupo["talles"]:
+                nuevas.append(
+                    VarianteProducto(
+                        ropa=ropa,
+                        color=grupo["color"],
+                        talle=item["talle"],
+                        disponible=item.get("disponible", True),
+                    )
+                )
+        VarianteProducto.objects.bulk_create(nuevas)
+
+    # Mostrar variantes por producto
+    def _serializar_variantes(self, obj):
+        grupos = {}
+        for variante in obj.variantes.all():
+            grupo = grupos.setdefault(
+                variante.color_id,
+                {"color": variante.color_id, "talles": []},
+            )
+            grupo["talles"].append(
+                {
+                    "talle": variante.talle_id,
+                    "disponible": variante.disponible,
+                }
+            )
+        return list(grupos.values())
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        data["variantes"] = self._serializar_variantes(instance)
+        return data
+
+    # Crear producto
+    def create(self, validated_data):
+        variantes = validated_data.pop("variantes", None)
+        with transaction.atomic():
+            ropa = super().create(validated_data)
+            self._guardar_variantes(ropa, variantes)
+        return ropa
+
+    # Actualizar producto
+    def update(self, instance, validated_data):
+        variantes = validated_data.pop("variantes", None)
+        with transaction.atomic():
+            ropa = super().update(instance, validated_data)
+            if variantes is not None:
+                ropa.variantes.all().delete()
+                self._guardar_variantes(ropa, variantes)
+        return ropa
 
     # Validar que el precio promocional sea menor al precio normal
     def validate(self, attrs):
@@ -122,9 +251,23 @@ class RopaAdminSerializer(serializers.ModelSerializer):
                     )
                 }
             )
+
+        if "variantes" not in attrs:
+            if self.instance is None:
+                raise serializers.ValidationError(
+                    {
+                        "variantes": (
+                            "Agregá al menos un color con un talle disponible."
+                        )
+                    }
+                )
+            errores = self._validar_variantes_existentes(self.instance)
+            if errores:
+                raise serializers.ValidationError({"variantes": errores})
+
         return attrs
 
-
+# Imagenes de un producto desde el panel de administracion
 class RopaImagenAdminSerializer(serializers.ModelSerializer):
     MAX_TAMANIO = 5 * 1024 * 1024
     TIPOS_PERMITIDOS = {"image/jpeg", "image/png", "image/webp"}

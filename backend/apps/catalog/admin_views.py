@@ -18,7 +18,7 @@ from .models import Categoria, Color, Ropa, RopaImagen, Talle
 from .pagination import ProductoPagination
 from .serializers import RopaImagenSerializer
 
-
+# Categoria desde el panel de administracion
 class AdminCategoriaViewSet(viewsets.ModelViewSet):
     queryset = Categoria.objects.select_related("padre").all()
     serializer_class = CategoriaAdminSerializer
@@ -42,7 +42,7 @@ class AdminCategoriaViewSet(viewsets.ModelViewSet):
                 status=status.HTTP_400_BAD_REQUEST,
             )
 
-
+# Talle desde el panel de administracion
 class AdminTalleViewSet(viewsets.ModelViewSet):
     queryset = Talle.objects.all()
     serializer_class = TalleAdminSerializer
@@ -51,7 +51,23 @@ class AdminTalleViewSet(viewsets.ModelViewSet):
     filter_backends = [filters.SearchFilter]
     search_fields = ["nombre"]
 
+    # Eliminar talle 
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            # No eliminar talle si esta en combinaciones de productos existentes
+            return Response(
+                {
+                    "detail": (
+                        "No se puede eliminar el talle porque tiene "
+                        "variantes de productos asociadas."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+# Color desde el panel de administracion
 class AdminColorViewSet(viewsets.ModelViewSet):
     queryset = Color.objects.all()
     serializer_class = ColorAdminSerializer
@@ -60,11 +76,32 @@ class AdminColorViewSet(viewsets.ModelViewSet):
     filter_backends = [filters.SearchFilter]
     search_fields = ["nombre"]
 
+    # Eliminar color 
+    def destroy(self, request, *args, **kwargs):
+        try:
+            return super().destroy(request, *args, **kwargs)
+        except ProtectedError:
+            # No eliminar color si esta en combinaciones de productos existentes
+            return Response(
+                {
+                    "detail": (
+                        "No se puede eliminar el color porque tiene "
+                        "variantes de productos asociadas."
+                    )
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
 
+
+# Ropa desde el panel de administracion
 class AdminRopaViewSet(viewsets.ModelViewSet):
     queryset = (
         Ropa.objects.select_related("categoria")
-        .prefetch_related("talles", "colores", "imagenes")
+        .prefetch_related(
+            "variantes__color",
+            "variantes__talle",
+            "imagenes",
+        )
         .all()
     )
     serializer_class = RopaAdminSerializer
@@ -166,7 +203,7 @@ class AdminRopaViewSet(viewsets.ModelViewSet):
 
         return Response(respuesta, status=status.HTTP_201_CREATED)
 
-
+# Imagenes de un producto desde el panel de administracion
 class AdminRopaImagenViewSet(viewsets.ModelViewSet):
     queryset = RopaImagen.objects.select_related("ropa").all()
     serializer_class = RopaImagenAdminSerializer

@@ -1,6 +1,6 @@
 from django.contrib import admin
 
-from .models import Categoria, Color, Ropa, RopaImagen, Talle
+from .models import Categoria, Color, Ropa, RopaImagen, Talle, VarianteProducto
 
 
 @admin.register(Categoria)
@@ -32,6 +32,12 @@ class RopaImagenInline(admin.TabularInline):
     extra = 1
     fields = ("imagen", "alt", "orden", "es_principal")
 
+class VarianteProductoInline(admin.TabularInline):
+    model = VarianteProducto
+    extra = 1
+    autocomplete_fields = ("color", "talle")
+    fields = ("color", "talle", "disponible")
+
 
 @admin.register(Ropa)
 class RopaAdmin(admin.ModelAdmin):
@@ -44,13 +50,18 @@ class RopaAdmin(admin.ModelAdmin):
         "destacado",
         "orden",
     )
-    list_filter = ("disponible", "destacado", "categoria", "talles", "colores")
+    list_filter = (
+        "disponible",
+        "destacado",
+        "categoria",
+        "variantes__color",
+        "variantes__talle",
+    )
     list_editable = ("disponible", "destacado", "orden")
     search_fields = ("nombre", "descripcion", "categoria__nombre")
     prepopulated_fields = {"slug": ("nombre",)}
     autocomplete_fields = ("categoria",)
-    filter_horizontal = ("talles", "colores")
-    inlines = [RopaImagenInline]
+    inlines = [VarianteProductoInline, RopaImagenInline]
     fieldsets = (
         (
             "Información general",
@@ -66,10 +77,6 @@ class RopaAdmin(admin.ModelAdmin):
         (
             "Precio",
             {"fields": ("precio", "precio_promocional")},
-        ),
-        (
-            "Variantes",
-            {"fields": ("talles", "colores")},
         ),
         (
             "Publicación",
