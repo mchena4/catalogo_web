@@ -27,6 +27,11 @@ export interface ImagenProducto {
   es_principal: boolean;
 }
 
+export interface VarianteProducto {
+  color: Color;
+  talles: Talle[];
+}
+
 export interface Producto {
   id: number;
   nombre: string;
@@ -39,6 +44,7 @@ export interface Producto {
   categoria: Categoria;
   talles: Talle[];
   colores: Color[];
+  variantes?: VarianteProducto[];
   disponible: boolean;
   destacado: boolean;
   imagen_principal: ImagenProducto | null;
