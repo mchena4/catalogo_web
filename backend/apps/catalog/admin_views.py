@@ -3,8 +3,10 @@ from rest_framework import filters, status, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import ValidationError
 from rest_framework.parsers import FormParser, JSONParser, MultiPartParser
-from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
+
+from apps.tenants.mixins import TenantScopedMixin
+from apps.tenants.permissions import IsTenantAdmin
 
 from .admin_serializers import (
     CategoriaAdminSerializer,
@@ -19,10 +21,10 @@ from .pagination import ProductoPagination
 from .serializers import RopaImagenSerializer
 
 # Categoria desde el panel de administracion
-class AdminCategoriaViewSet(viewsets.ModelViewSet):
+class AdminCategoriaViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     queryset = Categoria.objects.select_related("padre").all()
     serializer_class = CategoriaAdminSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsTenantAdmin]
     pagination_class = None
     filter_backends = [filters.SearchFilter]
     search_fields = ["nombre", "descripcion"]
@@ -43,10 +45,10 @@ class AdminCategoriaViewSet(viewsets.ModelViewSet):
             )
 
 # Talle desde el panel de administracion
-class AdminTalleViewSet(viewsets.ModelViewSet):
+class AdminTalleViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     queryset = Talle.objects.all()
     serializer_class = TalleAdminSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsTenantAdmin]
     pagination_class = None
     filter_backends = [filters.SearchFilter]
     search_fields = ["nombre"]
@@ -68,10 +70,10 @@ class AdminTalleViewSet(viewsets.ModelViewSet):
             )
 
 # Color desde el panel de administracion
-class AdminColorViewSet(viewsets.ModelViewSet):
+class AdminColorViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     queryset = Color.objects.all()
     serializer_class = ColorAdminSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsTenantAdmin]
     pagination_class = None
     filter_backends = [filters.SearchFilter]
     search_fields = ["nombre"]
@@ -94,7 +96,7 @@ class AdminColorViewSet(viewsets.ModelViewSet):
 
 
 # Ropa desde el panel de administracion
-class AdminRopaViewSet(viewsets.ModelViewSet):
+class AdminRopaViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     queryset = (
         Ropa.objects.select_related("categoria")
         .prefetch_related(
@@ -105,7 +107,7 @@ class AdminRopaViewSet(viewsets.ModelViewSet):
         .all()
     )
     serializer_class = RopaAdminSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsTenantAdmin]
     pagination_class = ProductoPagination
     filterset_class = RopaFilter
     search_fields = ["nombre", "descripcion", "categoria__nombre"]
@@ -182,7 +184,7 @@ class AdminRopaViewSet(viewsets.ModelViewSet):
                 context=self.get_serializer_context(),
             )
             if serializer.is_valid():
-                creadas.append(serializer.save())
+                creadas.append(serializer.save(tienda=request.tienda))
             else:
                 errores.append(serializer.errors)
 
@@ -204,10 +206,10 @@ class AdminRopaViewSet(viewsets.ModelViewSet):
         return Response(respuesta, status=status.HTTP_201_CREATED)
 
 # Imagenes de un producto desde el panel de administracion
-class AdminRopaImagenViewSet(viewsets.ModelViewSet):
+class AdminRopaImagenViewSet(TenantScopedMixin, viewsets.ModelViewSet):
     queryset = RopaImagen.objects.select_related("ropa").all()
     serializer_class = RopaImagenAdminSerializer
-    permission_classes = [IsAdminUser]
+    permission_classes = [IsTenantAdmin]
     pagination_class = None
     parser_classes = [MultiPartParser, FormParser, JSONParser]
     filterset_fields = ["ropa"]
@@ -228,7 +230,9 @@ class AdminRopaImagenViewSet(viewsets.ModelViewSet):
         ids = [item.get("id") for item in items if item.get("id") is not None]
         imagenes = {
             imagen.pk: imagen
-            for imagen in RopaImagen.objects.filter(pk__in=ids)
+            for imagen in RopaImagen.objects.filter(
+                pk__in=ids, tienda=request.tienda
+            )
         }
         actualizadas = []
         for indice, item in enumerate(items):

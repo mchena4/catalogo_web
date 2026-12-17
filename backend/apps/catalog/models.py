@@ -4,12 +4,20 @@ from django.core.validators import MinValueValidator
 from django.db import models
 from django.db.models import Q
 
+from apps.tenants.models import Tienda
+
 from .utils import generate_unique_slug
 
 
 class Categoria(models.Model):
+    tienda = models.ForeignKey(
+        Tienda,
+        verbose_name="tienda",
+        related_name="categorias",
+        on_delete=models.CASCADE,
+    )
     nombre = models.CharField("nombre", max_length=120)
-    slug = models.SlugField("slug", max_length=140, unique=True, blank=True)
+    slug = models.SlugField("slug", max_length=140, blank=True)
     descripcion = models.TextField("descripción", blank=True)
     padre = models.ForeignKey(
         "self",
@@ -28,6 +36,12 @@ class Categoria(models.Model):
         verbose_name = "categoría"
         verbose_name_plural = "categorías"
         ordering = ["orden", "nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tienda", "slug"],
+                name="categoria_slug_unico_por_tienda",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
@@ -40,7 +54,13 @@ class Categoria(models.Model):
 
 
 class Talle(models.Model):
-    nombre = models.CharField("nombre", max_length=20, unique=True)
+    tienda = models.ForeignKey(
+        Tienda,
+        verbose_name="tienda",
+        related_name="talles",
+        on_delete=models.CASCADE,
+    )
+    nombre = models.CharField("nombre", max_length=20)
     orden = models.PositiveIntegerField("orden", default=0)
     activo = models.BooleanField("activo", default=True)
 
@@ -48,13 +68,25 @@ class Talle(models.Model):
         verbose_name = "talle"
         verbose_name_plural = "talles"
         ordering = ["orden", "nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tienda", "nombre"],
+                name="talle_nombre_unico_por_tienda",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
 
 
 class Color(models.Model):
-    nombre = models.CharField("nombre", max_length=50, unique=True)
+    tienda = models.ForeignKey(
+        Tienda,
+        verbose_name="tienda",
+        related_name="colores",
+        on_delete=models.CASCADE,
+    )
+    nombre = models.CharField("nombre", max_length=50)
     orden = models.PositiveIntegerField("orden", default=0)
     activo = models.BooleanField("activo", default=True)
 
@@ -62,14 +94,26 @@ class Color(models.Model):
         verbose_name = "color"
         verbose_name_plural = "colores"
         ordering = ["orden", "nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tienda", "nombre"],
+                name="color_nombre_unico_por_tienda",
+            )
+        ]
 
     def __str__(self):
         return self.nombre
 
 
 class Ropa(models.Model):
+    tienda = models.ForeignKey(
+        Tienda,
+        verbose_name="tienda",
+        related_name="prendas",
+        on_delete=models.CASCADE,
+    )
     nombre = models.CharField("nombre", max_length=200)
-    slug = models.SlugField("slug", max_length=200, unique=True, blank=True)
+    slug = models.SlugField("slug", max_length=200, blank=True)
     descripcion = models.TextField("descripción", blank=True)
     precio = models.DecimalField(
         "precio",
@@ -105,9 +149,15 @@ class Ropa(models.Model):
         verbose_name = "prenda"
         verbose_name_plural = "prendas"
         ordering = ["-destacado", "orden", "nombre"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["tienda", "slug"],
+                name="ropa_slug_unico_por_tienda",
+            )
+        ]
         indexes = [
-            models.Index(fields=["disponible", "categoria"]),
-            models.Index(fields=["-destacado"]),
+            models.Index(fields=["tienda", "disponible", "categoria"]),
+            models.Index(fields=["tienda", "-destacado"]),
         ]
 
     def __str__(self):
@@ -143,6 +193,12 @@ class Ropa(models.Model):
 
 # Combinacion de colores y talles
 class VarianteProducto(models.Model):
+    tienda = models.ForeignKey(
+        Tienda,
+        verbose_name="tienda",
+        related_name="variantes",
+        on_delete=models.CASCADE,
+    )
     ropa = models.ForeignKey(
         Ropa,
         verbose_name="prenda",
@@ -174,19 +230,30 @@ class VarianteProducto(models.Model):
             )
         ]
         indexes = [
-            models.Index(fields=["ropa", "disponible"]),
-            models.Index(fields=["color", "talle"]),
+            models.Index(fields=["tienda", "ropa", "disponible"]),
+            models.Index(fields=["tienda", "color", "talle"]),
         ]
 
     def __str__(self):
         return f"{self.ropa} — {self.color} / {self.talle}"
 
+    def save(self, *args, **kwargs):
+        if self.ropa_id:
+            self.tienda_id = self.ropa.tienda_id
+        super().save(*args, **kwargs)
+
 
 def ruta_imagen_producto(instance, filename):
-    return f"productos/{instance.ropa_id}/{filename}"
+    return f"tiendas/{instance.tienda_id}/productos/{instance.ropa_id}/{filename}"
 
 
 class RopaImagen(models.Model):
+    tienda = models.ForeignKey(
+        Tienda,
+        verbose_name="tienda",
+        related_name="imagenes",
+        on_delete=models.CASCADE,
+    )
     ropa = models.ForeignKey(
         Ropa,
         verbose_name="prenda",
@@ -203,6 +270,7 @@ class RopaImagen(models.Model):
         verbose_name = "imagen de prenda"
         verbose_name_plural = "imágenes de prendas"
         ordering = ["-es_principal", "orden", "id"]
+        indexes = [models.Index(fields=["tienda", "ropa"])]
         constraints = [
             models.UniqueConstraint(
                 fields=["ropa"],
@@ -216,6 +284,8 @@ class RopaImagen(models.Model):
 
     # Guardar imagen como principal
     def save(self, *args, **kwargs):
+        if self.ropa_id:
+            self.tienda_id = self.ropa.tienda_id
         if self.es_principal and self.ropa_id:
             RopaImagen.objects.filter(
                 ropa_id=self.ropa_id, es_principal=True

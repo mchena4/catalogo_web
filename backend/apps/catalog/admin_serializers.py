@@ -28,8 +28,21 @@ class CategoriaAdminSerializer(serializers.ModelSerializer):
         )
         read_only_fields = ("id", "slug", "creada_en", "actualizada_en")
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        tienda = self.context.get("tienda")
+        if tienda is not None:
+            self.fields["padre"].queryset = Categoria.objects.filter(
+                tienda=tienda
+            )
+
     # Validar jerarquia de sub categorias y categoria padre
     def validate_padre(self, padre):
+        tienda = self.context.get("tienda")
+        if padre is not None and tienda is not None and padre.tienda_id != tienda.pk:
+            raise serializers.ValidationError(
+                "La categoría padre debe pertenecer a la misma tienda."
+            )
         if padre is None or self.instance is None:
             return padre
         if padre.pk == self.instance.pk:
@@ -64,10 +77,22 @@ class VarianteTalleAdminSerializer(serializers.Serializer):
     talle = serializers.PrimaryKeyRelatedField(queryset=Talle.objects.all())
     disponible = serializers.BooleanField(default=True)
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        tienda = self.context.get("tienda")
+        if tienda is not None:
+            self.fields["talle"].queryset = Talle.objects.filter(tienda=tienda)
+
 # Combinacion de color en el panel de administracion
 class VarianteColorAdminSerializer(serializers.Serializer):
     color = serializers.PrimaryKeyRelatedField(queryset=Color.objects.all())
     talles = VarianteTalleAdminSerializer(many=True, allow_empty=False)
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        tienda = self.context.get("tienda")
+        if tienda is not None:
+            self.fields["color"].queryset = Color.objects.filter(tienda=tienda)
 
     # Validar que no se repita un talle y que cada color tenga un talle seleccionado
     def validate_talles(self, talles):
@@ -127,6 +152,14 @@ class RopaAdminSerializer(serializers.ModelSerializer):
             "actualizada_en",
         )
 
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        tienda = self.context.get("tienda")
+        if tienda is not None:
+            self.fields["categoria"].queryset = Categoria.objects.filter(
+                tienda=tienda
+            )
+
     # Imagen principal
     def get_imagen_principal(self, obj):
         imagen = obj.imagen_principal
@@ -185,6 +218,7 @@ class RopaAdminSerializer(serializers.ModelSerializer):
             for item in grupo["talles"]:
                 nuevas.append(
                     VarianteProducto(
+                        tienda=ropa.tienda,
                         ropa=ropa,
                         color=grupo["color"],
                         talle=item["talle"],
@@ -277,6 +311,12 @@ class RopaImagenAdminSerializer(serializers.ModelSerializer):
         fields = ("id", "ropa", "imagen", "alt", "orden", "es_principal")
         read_only_fields = ("id",)
         extra_kwargs = {"imagen": {"required": True}}
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        tienda = self.context.get("tienda")
+        if tienda is not None:
+            self.fields["ropa"].queryset = Ropa.objects.filter(tienda=tienda)
 
     # Validar que la imagen no supere los 5 MB y que sea JPG, PNG o WEBP
     def validate_imagen(self, imagen):

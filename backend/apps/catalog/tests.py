@@ -2,19 +2,28 @@ from decimal import Decimal
 
 from rest_framework.test import APITestCase
 
+from apps.tenants.models import Tienda
+
 from .models import Categoria, Color, Ropa, Talle, VarianteProducto
 
 
 class CatalogoPublicoAPITests(APITestCase):
     # Configuración inicial de datos para las pruebas
     def setUp(self):
-        self.categoria = Categoria.objects.create(nombre="Remeras")
-        self.categoria_inactiva = Categoria.objects.create(
-            nombre="Ocultas", activa=False
+        self.tienda, _ = Tienda.objects.get_or_create(
+            slug="default", defaults={"nombre": "Tienda Test"}
         )
-        self.talle = Talle.objects.create(nombre="M")
-        self.color = Color.objects.create(nombre="Negro")
+        self.client.defaults["HTTP_X_TENANT_SLUG"] = self.tienda.slug
+        self.categoria = Categoria.objects.create(
+            tienda=self.tienda, nombre="Remeras"
+        )
+        self.categoria_inactiva = Categoria.objects.create(
+            tienda=self.tienda, nombre="Ocultas", activa=False
+        )
+        self.talle = Talle.objects.create(tienda=self.tienda, nombre="M")
+        self.color = Color.objects.create(tienda=self.tienda, nombre="Negro")
         self.producto = Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Remera Básica",
             descripcion="Remera de algodón",
             precio=Decimal("15000.00"),
@@ -22,17 +31,20 @@ class CatalogoPublicoAPITests(APITestCase):
             categoria=self.categoria,
         )
         VarianteProducto.objects.create(
+            tienda=self.tienda,
             ropa=self.producto,
             color=self.color,
             talle=self.talle,
         )
         self.agotado = Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Campera Agotada",
             precio=Decimal("30000.00"),
             categoria=self.categoria,
             disponible=False,
         )
         self.oculto = Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Prenda Oculta",
             precio=Decimal("10000.00"),
             categoria=self.categoria_inactiva,
@@ -97,8 +109,9 @@ class CatalogoPublicoAPITests(APITestCase):
 
     # Ocultar variantes no disponibles de un producto
     def test_detalle_oculta_variantes_no_disponibles(self):
-        talle_s = Talle.objects.create(nombre="S")
+        talle_s = Talle.objects.create(tienda=self.tienda, nombre="S")
         VarianteProducto.objects.create(
+            tienda=self.tienda,
             ropa=self.producto,
             color=self.color,
             talle=talle_s,
@@ -118,19 +131,22 @@ class CatalogoPublicoAPITests(APITestCase):
 
     # Crear variante duplicada en un mismo producto
     def test_filtro_color_y_talle_sobre_la_misma_variante(self):
-        color_blanco = Color.objects.create(nombre="Blanco")
-        talle_s = Talle.objects.create(nombre="S")
+        color_blanco = Color.objects.create(tienda=self.tienda, nombre="Blanco")
+        talle_s = Talle.objects.create(tienda=self.tienda, nombre="S")
         producto_cruzado = Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Remera Cruzada",
             precio=Decimal("15000.00"),
             categoria=self.categoria,
         )
         VarianteProducto.objects.create(
+            tienda=self.tienda,
             ropa=producto_cruzado,
             color=color_blanco,
             talle=self.talle,
         )
         VarianteProducto.objects.create(
+            tienda=self.tienda,
             ropa=producto_cruzado,
             color=self.color,
             talle=talle_s,

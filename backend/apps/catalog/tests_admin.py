@@ -8,6 +8,7 @@ from django.test import override_settings
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Usuario
+from apps.tenants.models import Tienda, TiendaUsuario
 
 from .models import (
     Categoria,
@@ -43,6 +44,10 @@ class AdminCatalogoAPITests(APITestCase):
 
     # Datos de prueba
     def setUp(self):
+        self.tienda, _ = Tienda.objects.get_or_create(
+            slug="default", defaults={"nombre": "Tienda Test"}
+        )
+        self.client.defaults["HTTP_X_TENANT_SLUG"] = self.tienda.slug
         self.admin = Usuario.objects.create_user(
             username="admin",
             email="admin@tienda.com",
@@ -54,15 +59,22 @@ class AdminCatalogoAPITests(APITestCase):
             email="cliente@correo.com",
             password="clave-segura-123",
         )
-        self.categoria = Categoria.objects.create(nombre="Remeras")
-        self.talle = Talle.objects.create(nombre="M")
-        self.color = Color.objects.create(nombre="Negro")
+        TiendaUsuario.objects.create(
+            tienda=self.tienda, usuario=self.admin, rol=TiendaUsuario.ROL_PROPIETARIO
+        )
+        self.categoria = Categoria.objects.create(
+            tienda=self.tienda, nombre="Remeras"
+        )
+        self.talle = Talle.objects.create(tienda=self.tienda, nombre="M")
+        self.color = Color.objects.create(tienda=self.tienda, nombre="Negro")
         self.producto = Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Remera Básica",
             precio=Decimal("15000.00"),
             categoria=self.categoria,
         )
         VarianteProducto.objects.create(
+            tienda=self.tienda,
             ropa=self.producto,
             color=self.color,
             talle=self.talle,
@@ -249,6 +261,7 @@ class AdminCatalogoAPITests(APITestCase):
     # Actualizar producto con campos faltantes
     def test_actualizar_producto_incompleto_falla(self):
         incompleto = Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Producto legado",
             precio=Decimal("10000.00"),
             categoria=self.categoria,
@@ -323,6 +336,7 @@ class AdminCatalogoAPITests(APITestCase):
     # Filtro de busqueda en panel de administrador
     def test_busqueda_admin_productos(self):
         Ropa.objects.create(
+            tienda=self.tienda,
             nombre="Pantalón Cargo",
             precio=Decimal("20000.00"),
             categoria=self.categoria,
