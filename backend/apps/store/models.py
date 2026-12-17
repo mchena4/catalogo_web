@@ -1,5 +1,7 @@
 from django.db import models
 
+from apps.tenants.models import Tienda
+
 MENSAJE_WHATSAPP_PREDETERMINADO = (
     "Hola {tienda}, quiero realizar el siguiente pedido:\n\n"
     "{productos}\n\n"
@@ -9,6 +11,12 @@ MENSAJE_WHATSAPP_PREDETERMINADO = (
 
 
 class ConfiguracionTienda(models.Model):
+    tienda = models.OneToOneField(
+        Tienda,
+        verbose_name="tienda",
+        related_name="configuracion",
+        on_delete=models.CASCADE,
+    )
     nombre_tienda = models.CharField(
         "nombre de la tienda", max_length=120, default="Mi Tienda"
     )
@@ -41,11 +49,7 @@ class ConfiguracionTienda(models.Model):
     def __str__(self):
         return self.nombre_tienda
 
-    def save(self, *args, **kwargs):
-        self.pk = 1
-        super().save(*args, **kwargs)
-
     @classmethod
-    def cargar(cls):
-        configuracion, _ = cls.objects.get_or_create(pk=1)
+    def cargar(cls, tienda):
+        configuracion, _ = cls.objects.get_or_create(tienda=tienda)
         return configuracion

@@ -5,8 +5,12 @@ from .models import ConfiguracionTienda
 
 @admin.register(ConfiguracionTienda)
 class ConfiguracionTiendaAdmin(admin.ModelAdmin):
-    list_display = ("nombre_tienda", "whatsapp_numero", "moneda", "actualizada_en")
+    list_display = (
+        "tienda",
+        "nombre_tienda",
+        "whatsapp_numero",
+        "moneda",
+        "actualizada_en",
+    )
+    list_filter = ("tienda",)
     readonly_fields = ("actualizada_en",)
-
-    def has_add_permission(self, request):
-        return not ConfiguracionTienda.objects.exists()

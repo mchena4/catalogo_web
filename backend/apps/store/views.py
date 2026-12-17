@@ -9,6 +9,6 @@ class ConfiguracionPublicaView(APIView):
     permission_classes = [AllowAny]
 
     def get(self, request):
-        configuracion = ConfiguracionTienda.cargar()
+        configuracion = ConfiguracionTienda.cargar(request.tienda)
         serializer = ConfiguracionPublicaSerializer(configuracion)
         return Response(serializer.data)
