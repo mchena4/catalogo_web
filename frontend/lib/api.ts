@@ -1,5 +1,7 @@
 import axios from "axios";
 
+import { getTenantSlug } from "@/lib/tenant";
+
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000/api";
 
@@ -8,6 +10,12 @@ export const api = axios.create({
   headers: {
     "Content-Type": "application/json",
   },
+});
+
+// Identificar la tienda en cada request publica
+api.interceptors.request.use((config) => {
+  config.headers["X-Tenant-Slug"] = getTenantSlug();
+  return config;
 });
 
 const MEDIA_PATH = "/media/";
