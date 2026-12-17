@@ -46,6 +46,7 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const mounted = useMounted();
   const access = useAdminAuthStore((state) => state.access);
   const user = useAdminAuthStore((state) => state.user);
+  const tienda = useAdminAuthStore((state) => state.tienda);
   const logout = useAdminAuthStore((state) => state.logout);
   const [menuAbierto, setMenuAbierto] = useState(false);
 
@@ -80,9 +81,17 @@ export function AdminShell({ children }: { children: ReactNode }) {
   const sidebar = (
     <div className="flex h-full flex-col bg-neutral-950 text-neutral-300">
       <div className="flex h-16 items-center justify-between px-5">
-        <Link href="/admin" className="text-base font-semibold text-white">
-          Panel de administración
-        </Link>
+        <div className="min-w-0">
+          <Link
+            href="/admin"
+            className="block truncate text-base font-semibold text-white"
+          >
+            {tienda?.nombre || "Panel de administración"}
+          </Link>
+          {tienda && (
+            <p className="truncate text-xs text-neutral-500">{tienda.slug}</p>
+          )}
+        </div>
         {/* Cerrar menu en dispositivos moviles */}
         <button
           type="button"
