@@ -1,7 +1,12 @@
 import axios, { type AxiosError, type InternalAxiosRequestConfig } from "axios";
 
 import { API_URL } from "@/lib/api";
-import { useAdminAuthStore, type AdminUser } from "@/lib/admin-auth-store";
+import {
+  useAdminAuthStore,
+  type AdminTienda,
+  type AdminUser,
+} from "@/lib/admin-auth-store";
+import { getTenantSlug } from "@/lib/tenant";
 
 interface RetriableConfig extends InternalAxiosRequestConfig {
   _retry?: boolean;
@@ -9,11 +14,17 @@ interface RetriableConfig extends InternalAxiosRequestConfig {
 
 export const adminApi = axios.create({ baseURL: API_URL });
 
-// Inyectar access token en los headers
+// El token pertenece a una tienda; usar su slug luego del login
+function slugDeSesion() {
+  return useAdminAuthStore.getState().tienda?.slug ?? getTenantSlug();
+}
+
+// Inyectar access token y tienda en los headers
 adminApi.interceptors.request.use((config) => {
-  const token = useAdminAuthStore.getState().access;
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  const { access } = useAdminAuthStore.getState();
+  config.headers["X-Tenant-Slug"] = slugDeSesion();
+  if (access) {
+    config.headers.Authorization = `Bearer ${access}`;
   }
   return config;
 });
@@ -23,12 +34,15 @@ let refrescoEnCurso: Promise<string | null> | null = null;
 
 // Actualizar el access token con un POST de un refresh token
 async function refrescarAccessToken() {
-  const refresh = useAdminAuthStore.getState().refresh;
+  const { refresh, tienda } = useAdminAuthStore.getState();
   if (!refresh) return null;
   try {
     const { data } = await axios.post<{ access: string; refresh?: string }>(
       `${API_URL}/auth/token/refresh/`,
       { refresh },
+      {
+        headers: { "X-Tenant-Slug": tienda?.slug ?? getTenantSlug() },
+      },
     );
     useAdminAuthStore.getState().setTokens(data.access, data.refresh);
     return data.access;
@@ -82,7 +96,12 @@ export async function loginAdmin(email: string, password: string) {
     access: string;
     refresh: string;
     user: AdminUser;
-  }>(`${API_URL}/auth/token/`, { email, password });
+    tienda: AdminTienda;
+  }>(
+    `${API_URL}/auth/token/`,
+    { email, password },
+    { headers: { "X-Tenant-Slug": getTenantSlug() } },
+  );
   return data;
 }
 
