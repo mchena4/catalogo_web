@@ -363,6 +363,12 @@ class AdminCatalogoAPITests(APITestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(len(response.data), 2)
 
+        prefijo = (
+            f"tiendas/{self.tienda.pk}/productos/{self.producto.pk}/"
+        )
+        for imagen in RopaImagen.objects.filter(ropa=self.producto):
+            self.assertTrue(imagen.imagen.name.startswith(prefijo))
+
     # Subir imagen sin archivo
     def test_subida_de_imagen_sin_archivo(self):
         response = self.client.post(
