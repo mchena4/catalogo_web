@@ -1,7 +1,9 @@
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import urlparse
 
 import environ
+from django.core.exceptions import ImproperlyConfigured
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
@@ -98,6 +100,67 @@ STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
 MEDIA_ROOT = BASE_DIR / "media"
+
+# storage R2 (true en produccion, false en local)
+USE_R2 = env.bool("USE_R2", default=False)
+# Storage en produccion y variables necesarias
+if USE_R2:
+    R2_BUCKET = env("R2_BUCKET", default="")
+    R2_ENDPOINT_URL = env("R2_ENDPOINT_URL", default="")
+    R2_ACCESS_KEY_ID = env("R2_ACCESS_KEY_ID", default="")
+    R2_SECRET_ACCESS_KEY = env("R2_SECRET_ACCESS_KEY", default="")
+    R2_PUBLIC_URL = env("R2_PUBLIC_URL", default="")
+
+    # Identificar variables faltantes en .env
+    faltantes = [
+        nombre
+        for nombre, valor in {
+            "R2_BUCKET": R2_BUCKET,
+            "R2_ENDPOINT_URL": R2_ENDPOINT_URL,
+            "R2_ACCESS_KEY_ID": R2_ACCESS_KEY_ID,
+            "R2_SECRET_ACCESS_KEY": R2_SECRET_ACCESS_KEY,
+            "R2_PUBLIC_URL": R2_PUBLIC_URL,
+        }.items()
+        if not valor
+    ]
+    # Fallo al iniciar configuracion
+    if faltantes:
+        raise ImproperlyConfigured(
+            "Faltan variables de R2: " + ", ".join(faltantes)
+        )
+    # Validar URL de storage R2
+    publico = urlparse(R2_PUBLIC_URL)
+    if publico.scheme not in {"http", "https"} or not publico.netloc:
+        raise ImproperlyConfigured(
+            "R2_PUBLIC_URL debe ser una URL absoluta, ej. https://media.tudominio.com"
+        )
+
+    # URL de storage R2
+    MEDIA_URL = f"{R2_PUBLIC_URL.rstrip('/')}/"
+    STORAGES = {
+        # Imagenes subidas por usuarios mediante storage S3
+        "default": {
+            "BACKEND": "storages.backends.s3.S3Storage",
+            "OPTIONS": {
+                "access_key": R2_ACCESS_KEY_ID,
+                "secret_key": R2_SECRET_ACCESS_KEY,
+                "bucket_name": R2_BUCKET,
+                "endpoint_url": R2_ENDPOINT_URL,
+                "region_name": env("R2_REGION", default="auto"),
+                "default_acl": None,
+                "file_overwrite": False,
+                "querystring_auth": False,
+                "custom_domain": publico.netloc,
+                "url_protocol": f"{publico.scheme}:",
+            },
+        },
+        # Usar StaticFilesStorage propio de Django
+        "staticfiles": {
+            "BACKEND": (
+                "django.contrib.staticfiles.storage.StaticFilesStorage"
+            ),
+        },
+    }
 
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
