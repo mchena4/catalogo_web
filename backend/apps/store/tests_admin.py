@@ -1,6 +1,7 @@
 from rest_framework.test import APITestCase
 
 from apps.accounts.models import Usuario
+from apps.tenants.models import Tienda, TiendaUsuario
 
 from .models import ConfiguracionTienda
 
@@ -8,6 +9,10 @@ from .models import ConfiguracionTienda
 class AdminConfiguracionAPITests(APITestCase):
     # Datos de prueba 
     def setUp(self):
+        self.tienda, _ = Tienda.objects.get_or_create(
+            slug="default", defaults={"nombre": "Tienda Test"}
+        )
+        self.client.defaults["HTTP_X_TENANT_SLUG"] = self.tienda.slug
         self.admin = Usuario.objects.create_user(
             username="admin",
             email="admin@tienda.com",
@@ -18,6 +23,9 @@ class AdminConfiguracionAPITests(APITestCase):
             username="cliente",
             email="cliente@correo.com",
             password="clave-segura-123",
+        )
+        TiendaUsuario.objects.create(
+            tienda=self.tienda, usuario=self.admin, rol=TiendaUsuario.ROL_PROPIETARIO
         )
         self.client.force_authenticate(user=self.admin)
 
