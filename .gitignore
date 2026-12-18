@@ -26,3 +26,7 @@ frontend/*.tsbuildinfo
 .env.local
 .DS_Store
 *.log
+backend/.env.production
+frontend/.env.production
+backups/
+deploy/caddy.env
