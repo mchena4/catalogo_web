@@ -42,3 +42,4 @@ next-env.d.ts
 
 # permitir el ejemplo de variables de entorno
 !.env.local.example
+!.env.production.example
