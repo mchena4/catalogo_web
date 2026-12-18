@@ -1,3 +1,4 @@
+import re
 from datetime import timedelta
 from pathlib import Path
 from urllib.parse import urlparse
@@ -41,6 +42,7 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "corsheaders.middleware.CorsMiddleware",
     "apps.tenants.middleware.TenantMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -95,7 +97,7 @@ TIME_ZONE = "America/Argentina/Buenos_Aires"
 USE_I18N = True
 USE_TZ = True
 
-STATIC_URL = "static/"
+STATIC_URL = "/static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "/media/"
@@ -154,10 +156,10 @@ if USE_R2:
                 "url_protocol": f"{publico.scheme}:",
             },
         },
-        # Usar StaticFilesStorage propio de Django
+        # WhiteNoise sirve estaticos comprimidos con nombres hash
         "staticfiles": {
             "BACKEND": (
-                "django.contrib.staticfiles.storage.StaticFilesStorage"
+                "whitenoise.storage.CompressedManifestStaticFilesStorage"
             ),
         },
     }
@@ -188,10 +190,13 @@ SIMPLE_JWT = {
     "AUTH_HEADER_TYPES": ("Bearer",),
 }
 
-CORS_ALLOWED_ORIGINS = env("CORS_ALLOWED_ORIGINS")
-CORS_ALLOWED_ORIGIN_REGEXES = [
-    r"^https?://([a-z0-9-]+\.)?lvh\.me(:\d+)?$",
-]
+# Lista de origenes permitidos desde .env
+CORS_ALLOWED_ORIGINS = env.list("CORS_ALLOWED_ORIGINS", default=[])
+CSRF_TRUSTED_ORIGINS = env.list("CSRF_TRUSTED_ORIGINS", default=[])
+CORS_ALLOWED_ORIGIN_REGEXES = env.list(
+    "CORS_ALLOWED_ORIGIN_REGEXES",
+    default=[r"^https?://([a-z0-9-]+\.)?lvh\.me(:\d+)?$"],
+)
 CORS_ALLOW_CREDENTIALS = False
 CORS_ALLOW_HEADERS = (
     "accept",
@@ -206,11 +211,32 @@ CORS_ALLOW_HEADERS = (
     "x-tenant-slug",
 )
 
+# Constantes para TennantMiddleware
 TENANT_ROOT_DOMAIN = env("TENANT_ROOT_DOMAIN", default="lvh.me")
 TENANT_HEADER = env("TENANT_HEADER", default="X-Tenant-Slug")
 TENANT_RESERVED_SUBDOMAINS = ["www", "api", "media", "admin"]
 
+# Permitir CORS para los subdominios de las tiendas en el dominio raiz agregandolas a la lista regex 
+if TENANT_ROOT_DOMAIN not in {"localhost", "lvh.me"}:
+    regex_tiendas = (
+        r"^https?://([a-z0-9-]+\.)?"
+        + re.escape(TENANT_ROOT_DOMAIN)
+        + r"(:\d+)?$"
+    )
+    if regex_tiendas not in CORS_ALLOWED_ORIGIN_REGEXES:
+        CORS_ALLOWED_ORIGIN_REGEXES.append(regex_tiendas)
+
+# Protecciones para Caddy (proxy inverso)
 if not DEBUG:
+    # Validar header cifrada
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
+    # Cookies de sesion solo por HTTPS
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
+    # Redirigir HTTP a HTTPS 
+    SECURE_SSL_REDIRECT = env.bool("SECURE_SSL_REDIRECT", default=False)
+    # Configuracion de header HSTS
+    SECURE_HSTS_SECONDS = env.int("SECURE_HSTS_SECONDS", default=0)
+    SECURE_HSTS_INCLUDE_SUBDOMAINS = env.bool(
+        "SECURE_HSTS_INCLUDE_SUBDOMAINS", default=False
+    )
